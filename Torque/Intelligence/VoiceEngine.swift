@@ -164,7 +164,7 @@ extension VoiceEngine {
                     let target = try AVAudioFile(forWriting: file, settings: format.settings)
                     var length = 0.0
                     for piece in SpokenGerman.pieces("Um 15:30 Uhr hast du Zahnarzt. Das kostet 49,90 €.") {
-                        let buffer = try shared.render(piece) { true }
+                        let buffer = try shared.render(piece, height: .middle) { true }
                         length += Double(buffer.frameLength) / rate
                         try target.write(from: buffer)
                     }
