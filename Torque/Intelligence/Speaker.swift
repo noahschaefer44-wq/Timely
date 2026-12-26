@@ -1,10 +1,11 @@
 import AVFoundation
 import Observation
+import TorqueCore
 
 /// Liest Antworten vor: mit Slimelys eigener Stimme, und solange die nicht geladen ist, mit der besten Männerstimme von iOS.
 @Observable @MainActor
 final class Speaker: SpeakerProtocol {
-    /// Setzt der Conductor. Steuert hier nur das Knacken, ob überhaupt gesprochen wird, prüft er selbst.
+    /// Setzt der Conductor. Steuert hier nur die Blasen vorn und hinten, ob überhaupt gesprochen wird, prüft er selbst.
     var persona = Persona()
     private(set) var level: Float = 0
     private(set) var isSpeaking = false
@@ -48,7 +49,13 @@ final class Speaker: SpeakerProtocol {
         events.report = { [weak self] event in self?.handle(event) }
         synthesizer.delegate = events
         radioVoice = RadioVoice { [weak self] event in Task { @MainActor in self?.handle(event) } }
+        radioVoice?.pace = pace
         observeSystem()
+    }
+
+    /// 0,7 bis 2. Gilt sofort und bleibt gespeichert.
+    var pace = VoiceShelf.shared.pace {
+        didSet { VoiceShelf.shared.pace = pace; radioVoice?.pace = pace }
     }
 
     // MARK: Sprechen
@@ -143,7 +150,10 @@ final class Speaker: SpeakerProtocol {
     }
 
     private func utter(_ utterance: AVSpeechUtterance) {
-        if onRadio, let radioVoice { radioVoice.play(utterance, run: generation, own: own, clicks: persona.radio) } else { synthesizer.speak(utterance) }
+        if onRadio, let radioVoice { radioVoice.play(utterance, run: generation, own: own ? VoiceShelf.shared.height : nil, clicks: persona.radio) } else {
+            utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(0.6 + 0.4 * pace))
+            synthesizer.speak(utterance)
+        }
     }
 
     /// Spricht alles noch Offene neu, der laufende Satz beginnt von vorn. iOS nimmt dieselbe Äußerung nicht zweimal an.
@@ -289,7 +299,12 @@ final class VoiceShelf {
     /// `nil` nimmt automatisch die beste.
     var chosen: String? { didSet { UserDefaults.standard.set(chosen, forKey: Self.key) } }
 
+    var pace: Double { didSet { UserDefaults.standard.set(pace, forKey: "speaker.pace") } }
+    var height: SlimeVoice.Height { didSet { UserDefaults.standard.set(height.rawValue, forKey: "speaker.height") } }
+
     private init() {
+        pace = SlimeVoice.pace(UserDefaults.standard.object(forKey: "speaker.pace") as? Double ?? 1.2)
+        height = UserDefaults.standard.string(forKey: "speaker.height").flatMap(SlimeVoice.Height.init) ?? .middle
         chosen = UserDefaults.standard.string(forKey: Self.key)
         refreshVoices()
         NotificationCenter.default.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in

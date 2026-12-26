@@ -1,45 +1,27 @@
 import Foundation
 
-/// Macht aus einer Menschenstimme eine kleine, weiche und etwas feuchte. Reine Rechnung auf Abtastwerten, deshalb auf jedem Rechner prüfbar.
+/// Hebt eine Menschenstimme etwas an, damit sie zu einem kleinen Schleim passt. Sonst bleibt sie, wie sie ist: kein Wabbeln, kein Hall, keine Blasen zwischen den Wörtern.
 public enum SlimeVoice {
-    /// So viel höher klingt er. Das Modell muss um denselben Faktor langsamer sprechen, sonst wird er zu schnell.
-    public static let lift = 1.3
-
-    public static func shape(_ x: [Float], rate: Double) -> [Float] {
-        guard x.count > 64 else { return x }
-        // 1. Höher lesen, dabei wabbelt die Tonhöhe wie Gelee
-        var out: [Float] = []; out.reserveCapacity(Int(Double(x.count) / lift) + 8)
-        var at = 0.0, n = 0
-        while at < Double(x.count - 2) {
-            let t = Double(n) / rate, i = Int(at), f = Float(at - Double(i))
-            out.append(x[i] * (1 - f) + x[i + 1] * f)
-            let wobble: Double = 0.035 * sin(2 * .pi * 5.6 * t + 1.4 * sin(2 * .pi * 0.7 * t))
-            at += lift * (1 + wobble); n += 1
-        }
-        // 2. Allpässe mit wanderndem Eck: das klingt nach Flüssigkeit im Mund
-        var low = [Float](repeating: 0, count: 6), last = [Float](repeating: 0, count: 6), back: Float = 0
-        var line = [Float](repeating: 0, count: Int(rate * 0.04)), head = 0
-        for i in out.indices {
-            let t = Double(i) / rate, sweep = 700 * pow(2, 1.3 * sin(2 * .pi * 1.9 * t) + 0.5 * sin(2 * .pi * 4.3 * t)), g = tan(.pi * sweep / rate), a = Float((g - 1) / (g + 1))
-            var v = out[i] + back * 0.35
-            for k in 0..<6 { let y = a * v + low[k] - a * last[k]; low[k] = v; last[k] = y; v = y }
-            back = v
-            // 3. Ein weicher Doppelgänger, 17 Millisekunden später
-            line[head] = out[i]
-            let delay = rate * (0.017 + 0.0035 * sin(2 * .pi * 0.9 * t)), from = (head - Int(delay) + line.count * 2) % line.count
-            out[i] = out[i] * 0.62 + v * 0.47 + line[from] * 0.22
-            head = (head + 1) % line.count
-        }
-        // 4. In den Pausen blubbert es leise
-        let step = Int(rate * 0.01); var quiet = 0, spoken = false, seed = x.count
-        for k in 0..<(out.count / step) {
-            var e: Float = 0; for i in k * step..<(k + 1) * step { e += abs(out[i]) }
-            if e / Float(step) < 0.004 { quiet += 1 } else { quiet = 0; spoken = true }
-            if quiet == 9, spoken { seed = seed &* 31 &+ k; mix(blub(rate: rate, low: 260 + Double(abs(seed) % 160), seconds: 0.055), into: &out, at: k * step, gain: 0.22) }
-        }
-        return out
+    /// Wie hoch er klingt. Das Modell spricht um denselben Faktor langsamer, damit das Tempo gleich bleibt.
+    public enum Height: String, CaseIterable, Sendable {
+        case low, middle, high
+        public var lift: Double { switch self { case .low: 1.0; case .middle: 1.12; case .high: 1.24 } }
+        public var name: String { switch self { case .low: "Tief"; case .middle: "Mittel"; case .high: "Hoch" } }
     }
-    private static func mix(_ s: [Float], into o: inout [Float], at: Int, gain: Float) { for i in s.indices where at + i < o.count { o[at + i] += s[i] * gain } }
+    /// So schnell darf er reden. 1 ist normales Erzähltempo.
+    public static let paces: ClosedRange<Double> = 0.7...2.0
+    /// Rastet auf Zehntel ein und bleibt im erlaubten Bereich.
+    public static func pace(_ x: Double) -> Double { min(paces.upperBound, max(paces.lowerBound, (x * 10).rounded() / 10)) }
+
+    public static func shape(_ x: [Float], lift: Double) -> [Float] {
+        guard x.count > 64, lift > 1.001 else { return x }
+        // Vier Nachbarn statt zwei, sonst zischt das S
+        return (0..<Int(Double(x.count - 3) / lift)).map { n in
+            let at = Double(n) * lift + 1, i = min(Int(at), x.count - 3), f = Float(at - Double(i))
+            let a = x[i - 1], b = x[i], c = x[i + 1], d = x[i + 2]
+            return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+        }
+    }
 
     /// Eine Blase, die platzt: Ton, der schnell steigt und abklingt.
     public static func blub(rate: Double, low: Double = 220, seconds: Double = 0.09) -> [Float] {

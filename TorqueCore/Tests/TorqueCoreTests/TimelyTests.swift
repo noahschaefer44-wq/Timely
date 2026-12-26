@@ -122,20 +122,37 @@ final class SlimeTests: XCTestCase {
 }
 
 final class SlimeVoiceTests: XCTestCase {
-    func testKeepsShapeAndLength() {
-        let x = (0..<44_100).map { Float(sin(Double($0) * 0.02)) * 0.4 }, y = SlimeVoice.shape(x, rate: 44_100)
-        XCTAssertEqual(Double(y.count), 44_100 / SlimeVoice.lift, accuracy: 400)
-        XCTAssertTrue(y.allSatisfy { $0.isFinite && abs($0) < 2 })
-        XCTAssertTrue(SlimeVoice.shape([], rate: 44_100).isEmpty)
+    func testCleanVoice() {
+        // Halbe Sekunde Ton, Pause, wieder Ton: In der Pause muss es still bleiben.
+        let tone = (0..<22_050).map { Float(sin(Double($0) * 0.02)) * 0.4 }, gap = [Float](repeating: 0, count: 22_050), x = tone + gap + tone
+        for h in SlimeVoice.Height.allCases {
+            let y = SlimeVoice.shape(x, lift: h.lift)
+            XCTAssertEqual(Double(y.count), Double(x.count) / h.lift, accuracy: 8)
+            XCTAssertTrue(y.allSatisfy { $0.isFinite && abs($0) < 0.5 })
+            let from = Int(24_000 / h.lift), to = Int(42_000 / h.lift)
+            XCTAssertEqual(y[from..<to].map { abs($0) }.max() ?? 1, 0)
+        }
+        XCTAssertTrue(SlimeVoice.shape([], lift: 1.2).isEmpty)
+        XCTAssertEqual(SlimeVoice.pace(9), 2); XCTAssertEqual(SlimeVoice.pace(0.1), 0.7); XCTAssertEqual(SlimeVoice.pace(1.24), 1.2)
     }
-    /// SLIME_IN rohe Fließkommawerte, SLIME_WAV Ziel
-    func testRender() throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let source = env["SLIME_IN"], let target = env["SLIME_WAV"] else { return }
-        let d = try Data(contentsOf: URL(fileURLWithPath: source)), x = d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-        func put(_ v: [Float], _ name: String) throws { try v.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: target + name)) }
-        try put(SlimeVoice.plop(rate: 44_100, opening: true) + SlimeVoice.shape(x, rate: 44_100).map { tanh($0 * 1.7) * 0.9 } + SlimeVoice.plop(rate: 44_100, opening: false), ".f32")
-        try put(SlimeVoice.squish(rate: 44_100), ".squish.f32")
+    func testDebate() {
+        XCTAssertEqual(Debate.opening("Debattier mit mir über das Tempolimit"), "das Tempolimit")
+        XCTAssertEqual(Debate.opening("Lass uns mal über Atomkraft diskutieren."), "Atomkraft")
+        XCTAssertEqual(Debate.opening("Halt mal dagegen: Schule sollte später anfangen"), "Schule sollte später anfangen")
+        XCTAssertEqual(Debate.opening("Lass uns debattieren"), "")
+        for s in ["Was ist eine Debatte?", "Wir haben gestern über Geld diskutiert", "Erinner mich an die Diskussion morgen"] { XCTAssertNil(Debate.opening(s), s) }
+        for s in ["Ende der Debatte", "Hör auf zu debattieren", "Genug diskutiert", "Wer hat gewonnen?", "Werte die Debatte aus"] { XCTAssertTrue(Debate.closes(s), s) }
+        XCTAssertFalse(Debate.closes("Das ist doch kein Ende in Sicht"))
+        XCTAssertEqual(Debate.state(["Hallo"]), .none)
+        XCTAssertEqual(Debate.state(["Debattier mit mir über Autos", "Autos sind super", "Weil man frei ist"]), .running("Autos"))
+        XCTAssertEqual(Debate.state(["Debattier mit mir über Autos", "Autos sind super", "Ende der Debatte"]), .closing("Autos"))
+        XCTAssertEqual(Debate.state(["Debattier mit mir über Autos", "Ende der Debatte", "Wie wird das Wetter?"]), .none)
+    }
+    func testPatience() {
+        XCTAssertLessThan(Speech.patience("Wie wird morgen das Wetter?"), 1.2)
+        XCTAssertGreaterThan(Speech.patience("Ich finde das schlecht, weil"), 2)
+        XCTAssertGreaterThan(Speech.patience("Also ähm"), 2)
+        XCTAssertGreaterThan(Speech.patience("Ich finde das Tempolimit gut."), Speech.patience("Wie spät ist es?"))
     }
     func testTodoistRules() {
         XCTAssertEqual(PlanLogic.weekdays("every tue, wed, fri, sat at 17:00"), [2, 3, 5, 6])

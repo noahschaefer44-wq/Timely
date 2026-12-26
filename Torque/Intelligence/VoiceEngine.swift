@@ -9,8 +9,8 @@ import UIKit
 final class VoiceEngine: @unchecked Sendable {
     static let shared = VoiceEngine()
     static let rate = 44_100.0
-    /// Zügig. 1,05 ist das Tempo ab Werk.
-    private static let tempo: Float = 0.92
+    /// Gehörtes Tempo bei „1,0“. Schneller macht erst der Abspieler, so lässt es sich mitten im Satz ändern.
+    private static let tempo = 1.08
     /// Pause hinter jedem Satz, knapp eine Zehntelsekunde
     private static let breath = 4000
     /// Ungenutzt nach dieser Zeit wird der Speicher (rund 500 MB) wieder frei.
@@ -35,14 +35,13 @@ final class VoiceEngine: @unchecked Sendable {
     func release() { queue.async { self.parts = nil } }
 
     /// Nur auf `queue` aufrufen. `live` wird zwischen den Rechenschritten gefragt.
-    func render(_ text: String, live: () -> Bool) throws -> AVAudioPCMBuffer {
+    func render(_ text: String, height: SlimeVoice.Height, live: () -> Bool) throws -> AVAudioPCMBuffer {
         dispatchPrecondition(condition: .onQueue(queue))
         let parts = try load()
         // Bei Hitze weniger Schritte. Man hört es kaum, das iPhone merkt es deutlich.
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-        let plain = try autoreleasepool { try parts.speak(text, steps: hot ? 5 : 8, tempo: Self.tempo, live: live) }
-        // Das Modell kennt nur Menschen. Klein, weich und feucht wird die Stimme erst hier.
-        let samples = SlimeVoice.shape(plain, rate: Self.rate)
+        let plain = try autoreleasepool { try parts.speak(text, steps: hot ? 5 : 8, tempo: Float(Self.tempo / height.lift), live: live) }
+        let samples = SlimeVoice.shape(plain, lift: height.lift)
         lastUse = Date()
         queue.asyncAfter(deadline: .now() + Self.patience + 1) { [weak self] in
             if let self, Date().timeIntervalSince(self.lastUse) >= Self.patience { self.parts = nil }

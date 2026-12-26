@@ -44,7 +44,7 @@ struct VoiceOffer: View {
         .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(PressStyle())
         .onDisappear { sample.stop() }
-        .onChange(of: done) { if done { sample.stop(); c.speaker.speak("Blubb. Ich bin Slimely.") } }
+        .onChange(of: done) { if done { sample.stop(); c.speaker.speak("So. Ich bin Slimely.") } }
     }
     private var loading: Bool { if case .loading = WattVoicePack.shared.state { true } else { false } }
 

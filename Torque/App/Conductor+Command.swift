@@ -24,6 +24,9 @@ extension Conductor {
             withAnimation(.torque) { look = new }
             return switch new { case .dark: same ? "Ist schon dunkel." : "Dunkel ist an."; case .light: same ? "Ist schon hell." : "Hell ist an."; case .system: "Ich richte mich jetzt nach dem iPhone." }
         case .speak(let on): persona.speaks = on; return on ? "Ich rede wieder." : "Ich bin still und schreib nur noch."
+        case .pace(let step):
+            speaker.pace = step == 0 ? 1.2 : SlimeVoice.pace(speaker.pace + Double(step) / 10)
+            return "Ich rede jetzt mit Tempo \(PaceMenu.text(speaker.pace))."
         case .sounds(let on): sounds.enabled = on; return on ? "Töne sind an." : "Töne sind aus."
         case .wake(let at):
             Task { guard await Waker.shared.allow() else { say(Waker.shared.problem ?? "Der Wecker ist nicht erlaubt."); return }; Waker.shared.saved.once = at }

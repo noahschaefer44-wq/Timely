@@ -9,6 +9,8 @@ final class CommandTests: XCTestCase {
     func testLook() {
         for s in ["Mach den Dark Mode aus", "mach bitte den Dark-Mode aus.", "Kannst du den Darkmode ausschalten?", "Dunkelmodus aus", "Mach es hell", "Helles Design bitte", "Schalt den Light Mode an", "Stell auf hell"] { XCTAssertEqual(p(s), .look(.light), s) }
         for s in ["Mach den Dark Mode an", "Dark Mode", "Mach die App dunkel", "Slimely, mach bitte mal den Dark Mode rein", "Ich will das dunkle Design", "Light Mode aus"] { XCTAssertEqual(p(s), .look(.dark), s) }
+        for s in ["Red schneller", "Sprich bitte etwas schneller", "Du redest zu langsam", "Mach deine Stimme schneller"] { XCTAssertEqual(p(s), .pace(2), s) }
+        XCTAssertEqual(p("Rede viel langsamer"), .pace(-4)); XCTAssertEqual(p("Du sprichst zu schnell"), .pace(-2)); XCTAssertEqual(p("Sprich wieder normal"), .pace(0)); XCTAssertNil(p("Warum reden Leute schneller, wenn sie nervös sind?"))
         XCTAssertEqual(p("Dark Mode automatisch"), .look(.system)); XCTAssertEqual(p("Stell das Design wieder wie beim iPhone"), .look(.system))
         for s in ["Was ist Dark Mode?", "Erinner mich morgen, den Dark Mode zu testen", "Es ist dunkel draußen", "Aufgabe: Dark Mode bauen"] { XCTAssertNil(p(s), s) }
     }

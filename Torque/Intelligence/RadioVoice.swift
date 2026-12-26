@@ -2,18 +2,18 @@ import AVFoundation
 import TorqueCore
 
 /// Spielt Slimelys Stimme ab. Die Sprache kommt aus `VoiceEngine` oder, solange die nicht geladen ist, von iOS.
-/// Vom Funk bleibt ein Knacken am Anfang und am Ende.
+/// Vor dem ersten und nach dem letzten Wort kommen zwei Blasen, dazwischen bleibt es sauber.
 /// Steuerung vom Hauptthread, alles an der Engine läuft auf der Audio-Warteschlange.
 final class RadioVoice: @unchecked Sendable {
     /// `run` ist die Nummer, die der Aufrufer bei `play` mitgibt. So erkennt er verspätete Meldungen.
     enum Event: Sendable { case ended(ObjectIdentifier, run: Int), signedOff(run: Int), failed(run: Int), rerouted(run: Int) }
 
     private final class Job: @unchecked Sendable {
-        let utterance: AVSpeechUtterance, id: ObjectIdentifier, run: Int, own: Bool, clicks: Bool
+        let utterance: AVSpeechUtterance, id: ObjectIdentifier, run: Int, own: SlimeVoice.Height?, clicks: Bool
         var open = 0             // Puffer, die noch nicht zu Ende gespielt sind
         var heard = false, rendered = false
         var lastSign = Date()
-        init(_ utterance: AVSpeechUtterance, run: Int, own: Bool, clicks: Bool) { self.utterance = utterance; id = ObjectIdentifier(utterance); self.run = run; self.own = own; self.clicks = clicks }
+        init(_ utterance: AVSpeechUtterance, run: Int, own: SlimeVoice.Height?, clicks: Bool) { self.utterance = utterance; id = ObjectIdentifier(utterance); self.run = run; self.own = own; self.clicks = clicks }
     }
 
     private let report: @Sendable (Event) -> Void
@@ -23,10 +23,12 @@ final class RadioVoice: @unchecked Sendable {
     private let lock = NSLock()
     private var measured: Float = 0      // geschützt durch lock
     private var liveRun: Int?            // geschützt durch lock
+    private var wantedPace = 1.0         // geschützt durch lock
 
     // Ab hier nur auf `queue`
     private var engine: AVAudioEngine?
     private var voice = AVAudioPlayerNode()
+    private var stretch = AVAudioUnitTimePitch()
     private var format: AVAudioFormat?
     private var waiting: [Job] = []
     private var rendering: Job?
@@ -34,13 +36,18 @@ final class RadioVoice: @unchecked Sendable {
 
     init(report: @escaping @Sendable (Event) -> Void) { self.report = report }
 
+    /// Tempo ohne Micky-Maus-Effekt. Wirkt sofort, auch mitten im Satz.
+    var pace: Double {
+        get { lock.withLock { wantedPace } }
+        set { lock.withLock { wantedPace = newValue }; queue.async { self.stretch.rate = Float(newValue) } }
+    }
     var level: Float { lock.withLock { measured } }
     private func isLive(_ run: Int) -> Bool { lock.withLock { liveRun == run } }
 
     // MARK: Steuerung
 
-    /// `own`: Slimelys eigene Stimme statt der von iOS.
-    func play(_ utterance: AVSpeechUtterance, run: Int, own: Bool, clicks: Bool) {
+    /// `own`: Slimelys eigene Stimme in dieser Höhe, sonst die von iOS.
+    func play(_ utterance: AVSpeechUtterance, run: Int, own: SlimeVoice.Height?, clicks: Bool) {
         lock.withLock { liveRun = run }
         let job = Job(utterance, run: run, own: own, clicks: clicks)
         queue.async {
@@ -81,7 +88,7 @@ final class RadioVoice: @unchecked Sendable {
         let job = waiting.removeFirst()
         rendering = job
         job.lastSign = Date()
-        if job.own { renderOwn(job); return }
+        if let height = job.own { renderOwn(job, height); return }
         // Ausdrücklich nicht an den Hauptthread gebunden, iOS ruft auf fremden Threads zurück
         let receive: @Sendable (AVAudioBuffer) -> Void = { [weak self] buffer in
             // Sofort umrechnen, der Puffer gehört dem System
@@ -97,13 +104,13 @@ final class RadioVoice: @unchecked Sendable {
         watch(job)
     }
 
-    private func renderOwn(_ job: Job) {
+    private func renderOwn(_ job: Job, _ height: SlimeVoice.Height) {
         let text = job.utterance.speechString
         VoiceEngine.shared.queue.async {
             do {
                 for piece in SpokenGerman.pieces(text) {
                     guard self.isLive(job.run) else { throw VoiceEngine.Failure.cancelled }
-                    let buffer = try VoiceEngine.shared.render(piece) { self.isLive(job.run) }
+                    let buffer = try VoiceEngine.shared.render(piece, height: height) { self.isLive(job.run) }
                     self.queue.async { self.received(buffer, isEnd: false, job: job) }
                 }
                 self.queue.async { self.received(nil, isEnd: true, job: job) }
@@ -126,7 +133,7 @@ final class RadioVoice: @unchecked Sendable {
     private func watch(_ job: Job) {
         queue.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.rendering === job, self.isLive(job.run) else { return }
-            if Date().timeIntervalSince(job.lastSign) < (job.own ? 20 : 3) { self.watch(job); return }
+            if Date().timeIntervalSince(job.lastSign) < (job.own != nil ? 20 : 3) { self.watch(job); return }
             if job.heard { self.received(nil, isEnd: true, job: job) } else { self.report(.failed(run: job.run)) }
         }
     }
@@ -181,8 +188,12 @@ final class RadioVoice: @unchecked Sendable {
         let exit = engine.outputNode.outputFormat(forBus: 0)
         guard exit.sampleRate > 0, exit.channelCount > 0, wanted.sampleRate > 0 else { throw Failure() }
         voice = AVAudioPlayerNode()
+        stretch = AVAudioUnitTimePitch()
+        stretch.rate = Float(pace)
         engine.attach(voice)
-        engine.connect(voice, to: engine.mainMixerNode, format: wanted)
+        engine.attach(stretch)
+        engine.connect(voice, to: stretch, format: wanted)
+        engine.connect(stretch, to: engine.mainMixerNode, format: wanted)
         voice.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
             let value = Loudness.of(buffer)
             self?.lock.withLock { self?.measured = value }
@@ -225,7 +236,7 @@ final class RadioVoice: @unchecked Sendable {
         return buffer
     }
 
-    /// Das Funkgerät schaltet: vorn ein Klacken mit kurzem Zischen dahinter, am Ende umgekehrt. Dazwischen bleibt die Stimme sauber.
+    /// Zwei Blasen, vorn steigend, am Ende fallend
     private static func click(_ format: AVAudioFormat, opening: Bool) -> AVAudioPCMBuffer? {
         let s = SlimeVoice.plop(rate: format.sampleRate, opening: opening)
         return fill(format, seconds: Double(s.count) / format.sampleRate) { index, _ in index < s.count ? s[index] * 0.55 : 0 }

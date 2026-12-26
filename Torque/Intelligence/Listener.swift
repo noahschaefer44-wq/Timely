@@ -1,6 +1,7 @@
 import AVFoundation
 import Observation
 import Speech
+import TorqueCore
 import UIKit
 
 enum ListenerError: LocalizedError, Equatable {
@@ -293,7 +294,7 @@ final class Listener: ListenerProtocol {
         let sinceText = now.timeIntervalSince(lastChange)
         if transcript.isEmpty {
             if now.timeIntervalSince(startedAt) > 8 { stop() }
-        } else if sinceText > 1.4, now.timeIntervalSince(lastLoud) > 1.4 || sinceText > 3 {
+        } else if case let wait = TorqueCore.Speech.patience(transcript), sinceText > wait, now.timeIntervalSince(lastLoud) > wait || sinceText > wait + 1.6 {
             stop()
         }
     }

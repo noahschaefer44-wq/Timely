@@ -1,4 +1,5 @@
 import SwiftUI
+import TorqueCore
 
 /// Live-Gespräch. Der Kern füllt die Bühne und bewegt sich mit der echten Stimme.
 struct TalkScreen: View {
@@ -17,6 +18,7 @@ struct TalkScreen: View {
             HStack {
                 Text(c.brain.lastModelName.isEmpty ? c.brain.activeModelName : c.brain.lastModelName).font(.small).foregroundStyle(Ink.secondary)
                 Spacer()
+                PaceMenu()
                 Button { c.back() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.primary).frame(width: 46, height: 46).glassEffect(.regular.interactive(), in: .circle) }.accessibilityLabel("Gespräch beenden")
             }.padding(.horizontal, 24).padding(.top, 10)
             SlimeSlot().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()).onTapGesture { c.talk.tap() }
@@ -32,6 +34,33 @@ struct TalkScreen: View {
                 .sensoryFeedback(.impact(weight: .heavy), trigger: held).animation(.quick, value: held)
                 .padding(.horizontal, 24).padding(.bottom, 20)
                 .accessibilityElement().accessibilityLabel("Sprechen").accessibilityAddTraits(.isButton).accessibilityAction { c.talk.tap() }
+        }
+    }
+}
+
+/// Tempo während des Gesprächs. Gilt sofort, auch mitten im Satz.
+struct PaceMenu: View {
+    @Environment(Conductor.self) private var c
+    static func text(_ x: Double) -> String { x.formatted(.number.locale(.de).precision(.fractionLength(1))) }
+    var body: some View {
+        Menu {
+            Picker("Tempo", selection: Binding(get: { c.speaker.pace }, set: { c.speaker.pace = $0 })) {
+                ForEach([0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0], id: \.self) { Text(Self.text($0) + "×").tag($0) }
+                if ![0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0].contains(c.speaker.pace) { Text(Self.text(c.speaker.pace) + "×").tag(c.speaker.pace) }
+            }
+        } label: {
+            Text(Self.text(c.speaker.pace) + "×").font(.ui(16, .semibold)).monospacedDigit().foregroundStyle(Ink.primary).frame(minWidth: 58, minHeight: 46).glassEffect(.regular.interactive(), in: .capsule)
+        }.accessibilityLabel("Sprechtempo \(Self.text(c.speaker.pace))")
+    }
+}
+struct PaceSlider: View {
+    @Environment(Conductor.self) private var c
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack { Text("Tempo").foregroundStyle(Ink.primary); Spacer(); Text(PaceMenu.text(c.speaker.pace) + "×").monospacedDigit().foregroundStyle(Ink.secondary) }.font(.read)
+            Slider(value: Binding(get: { c.speaker.pace }, set: { c.speaker.pace = SlimeVoice.pace($0) }), in: SlimeVoice.paces, step: 0.1) { Text("Tempo") } minimumValueLabel: { Image(systemName: "tortoise").foregroundStyle(Ink.secondary) } maximumValueLabel: { Image(systemName: "hare").foregroundStyle(Ink.secondary) } onEditingChanged: { on in if !on, !c.speaker.isSpeaking { c.speaker.speak("So schnell rede ich jetzt. Passt das?") } }
+                .tint(c.accent).sensoryFeedback(.selection, trigger: c.speaker.pace)
+            Text("Geht auch gesprochen: „Red schneller“.").font(.small).foregroundStyle(Ink.secondary)
         }
     }
 }

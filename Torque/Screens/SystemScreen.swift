@@ -1,4 +1,5 @@
 import SwiftUI
+import TorqueCore
 
 /// Unterseiten der Einstellungen. Immer nur eine offen, deshalb ein Enum statt vieler Schalter.
 enum ConsolePage: String, Identifiable, CaseIterable {
@@ -64,7 +65,12 @@ struct ConsoleSheet: View {
             Panel(title: "Stimme") {
                 Toggle("Antworten vorlesen", isOn: $c.persona.speaks)
                 if !WattVoicePack.shared.isReady { VoiceLoad().padding(.vertical, 8) }
-                Toggle(isOn: $c.persona.radio) { label("Blubbern", "Zwei Blasen, bevor er spricht und wenn er fertig ist") }
+                PaceSlider().padding(.top, 8)
+                if c.speaker.voiceID == nil || c.speaker.voiceID == WattVoicePack.id, WattVoicePack.shared.isReady {
+                    Text("Höhe").font(.read).foregroundStyle(Ink.primary).padding(.top, 8)
+                    Tuner(options: SlimeVoice.Height.allCases.map { ($0, $0.name) }, selection: Binding(get: { VoiceShelf.shared.height }, set: { VoiceShelf.shared.height = $0; c.speaker.speak("So hoch rede ich jetzt.") }))
+                }
+                Toggle(isOn: $c.persona.radio) { label("Blubbern", "Nur ganz am Anfang und ganz am Ende, nie beim Reden") }
                 Picker("Stimme", selection: Binding(get: { c.speaker.voiceID ?? "" }, set: { c.speaker.voiceID = $0.isEmpty ? nil : $0; c.speaker.speak("Ich bin Slimely. So klinge ich also.") })) {
                     Text("Beste vorhandene").tag("")
                     ForEach(c.speaker.voices, id: \.id) { v in Text(v.name).tag(v.id) }

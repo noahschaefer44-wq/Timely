@@ -7,6 +7,8 @@ public enum AppCommand: Equatable, Sendable {
         case today, calendar, streaks, body, slimely, log, settings, alarm, brief, wardrobe, gym, videos, orders, radio, offline, mail, documents, memory, cards, recorder, research
     }
     case look(Look), speak(Bool), sounds(Bool)
+    /// Schneller oder langsamer reden, in Zehnteln. 0 heißt zurück auf normal.
+    case pace(Int)
     /// Einmal zu dieser Zeit klingeln
     case wake(Date), alarm(Bool)
     case bite(Int), length(Int)
@@ -65,6 +67,11 @@ public enum AppCommand: Equatable, Sendable {
             if isOn, !word(t, "stell|stelle") { return .alarm(true) }
             return .open(.alarm)
         }
+
+        // Sprechtempo
+        if has(t, "^(?:(?:red|rede|sprich|lies|quatsch) |mach (?:deine |die )?stimme )(?:bitte |mal |ein |bisschen |etwas |viel |noch |doch )*(?:schneller|flotter|zügiger)(?: vor)?$|^(?:du )?(?:redest|sprichst) (?:mir )?(?:viel )?zu langsam$") { return .pace(t.contains("viel") ? 4 : 2) }
+        if has(t, "^(?:(?:red|rede|sprich|lies|quatsch) |mach (?:deine |die )?stimme )(?:bitte |mal |ein |bisschen |etwas |viel |noch |doch )*langsamer(?: vor)?$|^(?:du )?(?:redest|sprichst) (?:mir )?(?:viel )?zu(?: schnell)?$") { return .pace(t.contains("viel") ? -4 : -2) }
+        if has(t, "^(?:red|rede|sprich) (?:bitte |mal )*(?:wieder )?normal(?: schnell)?$") { return .pace(0) }
 
         // Stimme und Töne
         if has(t, "^(?:sei|bleib) (?:still|leise|ruhig|stumm)$|^halt (?:die klappe|den mund|deinen mund|die fresse)$|^hör auf (?:zu (?:reden|sprechen|quatschen)|vorzulesen)$|^(?:red|rede|sprich) nicht(?: mehr)?$|^lies (?:mir )?nicht(?:s)?(?: mehr)? vor$") { return .speak(false) }
@@ -152,6 +159,14 @@ public enum AppCommand: Equatable, Sendable {
 
 /// Was jemand sagt, wenn er mit Slimely redet: eine Frage oder etwas Erlebtes.
 public enum Speech {
+    /// So viele Sekunden Stille beenden das Zuhören. Nach einer Frage geht es schnell, mitten im Gedanken wartet er.
+    public static func patience(_ heard: String) -> Double {
+        let t = heard.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let last = t.split { !$0.isLetter }.last.map(String.init) ?? ""
+        if ["und", "oder", "aber", "weil", "dass", "wenn", "also", "äh", "ähm", "hm", "denn", "sondern", "obwohl", "damit", "der", "die", "das", "ein", "eine", "ist", "zum", "zur", "mit", "für", "so"].contains(last) || t.hasSuffix(",") { return 2.6 }
+        if t.hasSuffix("?") { return 0.9 }
+        return t.count < 25 ? 1.1 : 1.5
+    }
     /// Spracherkennung setzt selten Fragezeichen, deshalb zählt der Satzbau.
     public static func isQuestion(_ raw: String) -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
