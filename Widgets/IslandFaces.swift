@@ -61,7 +61,7 @@ struct EventLockFace: View {
         let phase = state.phase(stale: stale), s = Shade.lock
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(state.title).font(.wide(19, .headline)).lineLimit(1).privacySensitive()
+                Text(state.title).font(.wide(19, .headline)).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
                 Text([state.hours, state.place].filter { !$0.isEmpty }.joined(separator: ", ")).font(.ui(14)).foregroundStyle(s.quiet).lineLimit(1).privacySensitive()
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if phase != .over { Text(phase == .running ? "noch" : "in").font(.ui(16)).foregroundStyle(s.quiet) }
