@@ -1,0 +1,21 @@
+# Kleine App nur zum Ansehen der Live-Aktivitäten im Simulator. Wird nie ausgeliefert.
+name: Schau
+options: { bundleIdPrefix: app.torque, deploymentTarget: { iOS: "26.0" } }
+packages:
+  TorqueCore: { path: ../../TorqueCore }
+targets:
+  Schau:
+    type: application
+    platform: iOS
+    sources:
+      - path: Schau.swift
+      - path: ../../Shared/NextEvent.swift
+      - path: ../../Shared/PulseActivity.swift
+      - path: ../../Widgets/IslandFaces.swift
+      - path: ../../Widgets/Kit
+      - path: ../../Widgets/Fonts
+      - path: ../../Torque/Watt/WattFigure.swift
+      - path: ../../Torque/Contracts/Contracts.swift
+    dependencies: [{ package: TorqueCore }]
+    info: { path: Info.plist, properties: { UILaunchScreen: {}, UIAppFonts: [TorqueWide-SemiBold.ttf, TorqueText-Medium.ttf] } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.torque.schau, SWIFT_VERSION: "5.0" } }

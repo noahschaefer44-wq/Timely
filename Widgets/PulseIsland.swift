@@ -1,42 +1,30 @@
 import ActivityKit
 import SwiftUI
+import TorqueCore
 import WidgetKit
 
 /// Puls und Zone während eines Trainings.
 struct PulseIsland: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PulseActivity.self) { context in
-            let s = context.state
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(beats(s)).font(.wide(44)).monospacedDigit().contentTransition(.numericText())
-                    Text(s.zoneName).font(.wide(18)).foregroundStyle(Tone.amber)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 0) { Clock(start: context.attributes.start).font(.wide(20)); Text(context.attributes.sport).font(.subheadline).foregroundStyle(Tone.quiet) }.frame(maxWidth: 110, alignment: .trailing)
-                }
-                Zones(zone: s.zone).frame(height: 8)
-            }.padding(18).foregroundStyle(Tone.paper).activityBackgroundTint(.black).activitySystemActionForegroundColor(Tone.amber)
+            PulseLockFace(training: context.attributes, state: context.state, stale: context.isStale)
+                .activityBackgroundTint(Tone.ground).activitySystemActionForegroundColor(Tone.paper).widgetURL(TorqueLink.open("body").url)
         } dynamicIsland: { context in
-            let s = context.state
+            let t = context.attributes
+            let s = context.isStale ? PulseActivity.ContentState(bpm: 0, zone: 0, zoneName: "", share: 0) : context.state
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text(beats(s)).font(.wide(36)).monospacedDigit().padding(.leading, 6) }
-                DynamicIslandExpandedRegion(.trailing) { Clock(start: context.attributes.start).font(.wide(20)).frame(maxWidth: 100, alignment: .trailing).frame(maxHeight: .infinity).padding(.trailing, 6) }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) { HStack { Text(s.zoneName).foregroundStyle(Tone.amber); Spacer(); Text(context.attributes.sport).foregroundStyle(Tone.quiet) }.font(.subheadline); Zones(zone: s.zone).frame(height: 7) }.padding(.horizontal, 6)
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 8) {
+                        SlimeStill(mood: t.mood(s), look: t.look).frame(width: 44, height: 44)
+                        Text(pulseText(s.bpm)).font(.wide(32, .title)).monospacedDigit().foregroundStyle(IslandTone.paper).contentTransition(.numericText())
+                    }.padding(.leading, 8)
                 }
-            } compactLeading: { Text(beats(s)).font(.ui(16)).monospacedDigit().foregroundStyle(Tone.amber).padding(.leading, 4) }
-            compactTrailing: { Zones(zone: s.zone).frame(width: 34, height: 8) }
-            minimal: { Text(beats(s)).font(.ui(13)).monospacedDigit().foregroundStyle(Tone.amber) }
-            .keylineTint(Tone.amber)
+                DynamicIslandExpandedRegion(.trailing) { TrainingClock(start: t.start).font(.wide(20, .title3)).foregroundStyle(IslandTone.paper).frame(maxWidth: 96, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 8) }
+                DynamicIslandExpandedRegion(.bottom) { PulseIslandBottom(training: t, state: s) }
+            } compactLeading: { SlimeStill(mood: t.mood(s), look: t.look).frame(width: 24, height: 24) }
+            compactTrailing: { Text(pulseText(s.bpm)).font(.ui(16)).monospacedDigit().foregroundStyle(IslandTone.accent).accessibilityLabel("Puls \(s.bpm)") }
+            minimal: { Text(pulseText(s.bpm)).font(.ui(13)).monospacedDigit().foregroundStyle(IslandTone.accent) }
+            .keylineTint(IslandTone.accent).widgetURL(TorqueLink.open("body").url)
         }
     }
-    private func beats(_ s: PulseActivity.ContentState) -> String { s.bpm > 0 ? "\(s.bpm)" : "–" }
-}
-private struct Clock: View {
-    var start: Date
-    var body: some View { Text(timerInterval: start...start.addingTimeInterval(28_800), countsDown: false).monospacedDigit().multilineTextAlignment(.trailing) }
-}
-private struct Zones: View {
-    var zone: Int
-    var body: some View { HStack(spacing: 2) { ForEach(1..<6, id: \.self) { i in RoundedRectangle(cornerRadius: 2).fill(i <= zone ? Tone.amber.opacity(0.4 + 0.12 * Double(i)) : Tone.faint) } }.accessibilityLabel("Zone \(zone) von 5") }
 }

@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import TorqueCore
 import WidgetKit
 
 @main struct TorqueWidgets: WidgetBundle {
@@ -9,56 +10,24 @@ import WidgetKit
     }
 }
 
-private let amber = Tone.amber
-
 struct NextEventActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NextEvent.self) { context in
-            let s = context.state
-            HStack(spacing: 18) {
-                Dial(start: s.start, end: s.end).frame(width: 64, height: 64)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(s.title).font(.wide(20)).lineLimit(1)
-                    Text(s.place.isEmpty ? "\(time(s.start)) bis \(time(s.end))" : "\(time(s.start)), \(s.place)").font(.subheadline).foregroundStyle(.white.opacity(0.66)).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Countdown(state: s).font(.wide(26)).foregroundStyle(amber).frame(maxWidth: 104, alignment: .trailing)
-            }
-            .padding(18).foregroundStyle(.white).activityBackgroundTint(.black).activitySystemActionForegroundColor(amber)
+            EventLockFace(state: context.state, stale: context.isStale)
+                .activityBackgroundTint(Tone.ground).activitySystemActionForegroundColor(Tone.paper).widgetURL(TorqueLink.open("day").url)
         } dynamicIsland: { context in
-            let s = context.state
+            let s = context.state, stale = context.isStale
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Dial(start: s.start, end: s.end).frame(width: 52, height: 52).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { Countdown(state: s).font(.wide(24)).foregroundStyle(amber).frame(maxWidth: 100, alignment: .trailing).frame(maxHeight: .infinity) }
-                DynamicIslandExpandedRegion(.bottom) {
-                    HStack { Text(s.title).font(.headline).lineLimit(1); Spacer(); Text(s.place.isEmpty ? time(s.start) : s.place).font(.subheadline).foregroundStyle(.white.opacity(0.66)).lineLimit(1) }.padding(.horizontal, 6)
+                DynamicIslandExpandedRegion(.leading) { EventSlime(state: s, stale: stale).frame(width: 60, height: 60).padding(.leading, 8) }
+                DynamicIslandExpandedRegion(.trailing) {
+                    EventCountdown(state: s, stale: stale).font(.wide(28, .title)).foregroundStyle(IslandTone.paper).multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: 132, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 8)
                 }
-            } compactLeading: { Dial(start: s.start, end: s.end).frame(width: 22, height: 22) }
-            compactTrailing: { Countdown(state: s).font(.ui(14)).foregroundStyle(amber).frame(maxWidth: 52) }
-            minimal: { Dial(start: s.start, end: s.end).frame(width: 22, height: 22) }
-            .keylineTint(amber)
-        }
-    }
-}
-private func time(_ d: Date) -> String { d.clock }
-
-/// Zählt bis zum Beginn, danach bis zum Ende. Läuft ohne die App weiter.
-private struct Countdown: View {
-    var state: NextEvent.ContentState
-    var body: some View {
-        let now = Date(), goal = now < state.start ? state.start : max(state.end, now)
-        Text(timerInterval: now...goal, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
-    }
-}
-/// Der Tagesring aus der App: 24 Stunden, der Termin leuchtet.
-private struct Dial: View {
-    var start: Date, end: Date
-    var body: some View {
-        let day = Calendar.current.startOfDay(for: start), a = start.timeIntervalSince(day) / 86_400, b = min(1, max(a + 0.03, end.timeIntervalSince(day) / 86_400))
-        GeometryReader { g in
-            let w = g.size.width * 0.13
-            Circle().stroke(.white.opacity(0.24), lineWidth: w * 0.5).padding(w / 2)
-            Circle().trim(from: a, to: b).stroke(amber, style: StrokeStyle(lineWidth: w, lineCap: .round)).rotationEffect(.degrees(-90)).padding(w / 2)
+                DynamicIslandExpandedRegion(.bottom) { EventIslandBottom(state: s, stale: stale) }
+            } compactLeading: { EventSlime(state: s, stale: stale, small: true).frame(width: 24, height: 24) }
+            compactTrailing: { EventCountdown(state: s, stale: stale).font(.ui(14)).foregroundStyle(IslandTone.accent).multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: 56) }
+            minimal: { EventSlime(state: s, stale: stale, small: true).frame(width: 24, height: 24) }
+            .keylineTint(IslandTone.accent).widgetURL(TorqueLink.open("day").url)
         }
     }
 }

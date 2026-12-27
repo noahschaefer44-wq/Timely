@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import TorqueCore
 
 /// Hält die Anzeige des nächsten Termins aktuell. Fehlt die Erweiterung in der Installation, passiert einfach nichts.
 @MainActor enum Island {
@@ -15,7 +16,13 @@ import Foundation
             for a in Activity<NextEvent>.activities { await a.end(nil, dismissalPolicy: .immediate) }
             return
         }
-        let content = ActivityContent(state: NextEvent.ContentState(title: e.title, place: e.location, start: e.start, end: e.end), staleDate: e.end)
+        let after = events.first { !$0.isAllDay && $0.start >= e.end && $0.id != e.id && Calendar.current.isDate($0.start, inSameDayAs: e.start) }
+        let look = SlimeWardrobe.shared.look
+        let state = NextEvent.ContentState(title: e.title, place: e.location, start: e.start, end: e.end, picture: PictureBook.match(e.title),
+                                           after: after.map { "\($0.start.formatted(.dateTime.locale(Locale(identifier: "de_DE")).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))) \($0.title)" },
+                                           color: look.color, gear: look.gear.rawValue)
+        // Am staleDate zeichnet iOS neu: Zum Beginn springt der Countdown so von „in“ auf „noch“, auch ohne die App.
+        let content = ActivityContent(state: state, staleDate: e.start > now ? e.start : e.end)
         if let a = Activity<NextEvent>.activities.first { if a.content.state != content.state { await a.update(content) }; return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: NextEvent(), content: content)

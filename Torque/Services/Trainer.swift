@@ -49,7 +49,7 @@ import TorqueCore
         KeepAwake.set("training", true)
         if ActivityAuthorizationInfo().areActivitiesEnabled {
             let state = PulseActivity.ContentState(bpm: bpm ?? 0, zone: 0, zoneName: PulseZone.rest.name, share: 0)
-            island = try? Activity.request(attributes: PulseActivity(sport: sport, start: now), content: ActivityContent(state: state, staleDate: nil))
+            island = try? Activity.request(attributes: PulseActivity(sport: sport, start: now, target: target?.rawValue, color: SlimeWardrobe.shared.look.color, gear: SlimeWardrobe.shared.look.gear.rawValue), content: ActivityContent(state: state, staleDate: nil))
         }
         ticker = Task { [weak self] in
             while !Task.isCancelled {

@@ -1,0 +1,23 @@
+name: Live-Aktivitäten ansehen
+on:
+  workflow_dispatch:
+  push:
+    branches: [live-aktivitaeten]
+    paths: ["Widgets/IslandFaces.swift", "tools/schau/**", ".github/workflows/schau.yml"]
+permissions: { contents: read }
+jobs:
+  schau:
+    strategy: { fail-fast: false, matrix: { rechner: [macos-26, macos-26-intel] } }
+    runs-on: ${{ matrix.rechner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          brew install xcodegen; cd tools/schau; xcodegen generate
+          xcodebuild -project Schau.xcodeproj -scheme Schau -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=$(uname -m) -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
+          ID=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b; xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/Schau.app; mkdir bilder
+          shot() { xcrun simctl terminate $ID app.torque.schau || true; xcrun simctl launch $ID app.torque.schau "${@:2}"; sleep 8; xcrun simctl io $ID screenshot bilder/$1.png; }
+          shot warm; shot hell; shot dunkel -dark YES; shot insel -island YES
+      - uses: actions/upload-artifact@v4
+        with: { name: "bilder-${{ matrix.rechner }}", path: tools/schau/bilder }
